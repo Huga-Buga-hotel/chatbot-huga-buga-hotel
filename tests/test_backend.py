@@ -84,3 +84,13 @@ def test_backend_fora_do_ar(monkeypatch):
 
     monkeypatch.setattr(backend, "_cliente", httpx.Client(transport=httpx.MockTransport(cair), base_url="http://x"))
     assert "indisponível" in ferramentas.listar_extras.invoke({})
+
+
+def test_backend_fora_do_ar_vai_para_o_log(monkeypatch, caplog):
+    def cair(requisicao):
+        raise httpx.ConnectError("sem conexão")
+
+    monkeypatch.setattr(backend, "_cliente", httpx.Client(transport=httpx.MockTransport(cair), base_url="http://x"))
+    with caplog.at_level("WARNING", logger="bugao.backend"):
+        ferramentas.listar_extras.invoke({})
+    assert any("Backend indisponível (/extras)" in r.getMessage() for r in caplog.records)

@@ -5,6 +5,7 @@ Erros nunca derrubam o chatbot: viram uma mensagem que o modelo repassa ao hósp
 """
 
 import json
+import logging
 import os
 
 import httpx
@@ -18,6 +19,7 @@ TIMEOUT_SEGUNDOS = float(os.getenv("BACKEND_TIMEOUT", "10"))
 MAX_CARACTERES = 6000  # evita mandar respostas gigantes para o modelo
 
 _cliente = httpx.Client(base_url=BACKEND_URL, timeout=TIMEOUT_SEGUNDOS)
+log = logging.getLogger("bugao.backend")
 
 
 def _limpar_parametros(parametros: dict) -> dict:
@@ -39,7 +41,7 @@ def consultar(rota: str, parametros: dict | None = None) -> str:
     try:
         resposta = _cliente.get(rota, params=_limpar_parametros(parametros or {}))
     except httpx.HTTPError as erro:
-        print(f"Backend indisponível ({rota}): {erro}")
+        log.warning("Backend indisponível (%s): %s", rota, erro)
         return "ERRO: o sistema de reservas está indisponível no momento."
 
     if resposta.status_code == 404:
@@ -47,7 +49,7 @@ def consultar(rota: str, parametros: dict | None = None) -> str:
     if resposta.status_code in (400, 422):
         return f"ERRO: parâmetros inválidos. Detalhe do sistema: {resposta.text[:500]}"
     if resposta.status_code >= 400:
-        print(f"Backend respondeu {resposta.status_code} em {rota}: {resposta.text[:300]}")
+        log.warning("Backend respondeu %s em %s: %s", resposta.status_code, rota, resposta.text[:300])
         return "ERRO: o sistema de reservas não conseguiu responder agora."
 
     try:

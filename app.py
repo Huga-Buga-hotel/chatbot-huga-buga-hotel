@@ -1,5 +1,6 @@
-"""API REST do chatbot, para ser consumida pelos apps web e mobile (Java)."""
+"""API REST do chatbot. Só o backend Java a chama (o site e o app falam com o backend, em /api/v1/chat)."""
 
+import logging
 import os
 import secrets
 from contextlib import asynccontextmanager
@@ -7,11 +8,13 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 import rag
 from chatbot import limpar_conversa, responder, transcrever
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("bugao")
 
 
 @asynccontextmanager
@@ -37,13 +40,7 @@ def conferir_token(x_chatbot_token: Annotated[str | None, Header()] = None) -> N
 
 protegido = [Depends(conferir_token)]
 
-# Libera chamadas vindas do navegador (app web)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Sem CORS de propósito: nenhum navegador chama esta API direto (o /docs é servido na mesma origem).
 
 # Limites do Whisper no Groq (plano gratuito: até 25 MB por arquivo)
 FORMATOS_AUDIO = {".flac", ".mp3", ".mp4", ".mpeg", ".mpga", ".m4a", ".ogg", ".wav", ".webm"}
@@ -74,7 +71,7 @@ def chat(pergunta: PerguntaChat):
     try:
         return RespostaChat(resposta=responder(pergunta.mensagem, pergunta.id_sessao))
     except Exception as erro:
-        print(f"Erro ao chamar o Groq: {erro}")
+        log.exception("Erro ao chamar o Groq (sessão %s)", pergunta.id_sessao)
         raise HTTPException(status_code=502, detail="Não foi possível obter resposta do chatbot.") from erro
 
 
@@ -97,7 +94,7 @@ def chat_audio(
     try:
         texto = transcrever(conteudo, nome, idioma)
     except Exception as erro:
-        print(f"Erro ao transcrever o áudio: {erro}")
+        log.exception("Erro ao transcrever o áudio (sessão %s)", id_sessao)
         raise HTTPException(status_code=502, detail="Não foi possível transcrever o áudio.") from erro
 
     # O Whisper às vezes devolve só pontuação ("." / "...") para áudio sem fala
@@ -107,7 +104,7 @@ def chat_audio(
     try:
         return RespostaChatAudio(transcricao=texto, resposta=responder(texto, id_sessao))
     except Exception as erro:
-        print(f"Erro ao chamar o Groq: {erro}")
+        log.exception("Erro ao chamar o Groq (sessão %s)", id_sessao)
         raise HTTPException(status_code=502, detail="Não foi possível obter resposta do chatbot.") from erro
 
 

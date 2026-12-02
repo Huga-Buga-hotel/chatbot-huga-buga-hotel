@@ -147,6 +147,10 @@ App Android / Site ──HTTPS──▶ Backend Java  /api/v1/chat ──rede in
   um UUID que o app gera por conversa. Assim ninguém consegue escrever na conversa de outra pessoa.
 - **`CHATBOT_TOKEN`:** com ele definido, `/chat*` exige o header `X-Chatbot-Token` (o backend envia o mesmo
   valor). O `/health` continua aberto. Sem ele (desenvolvimento), a API fica aberta.
+- **Sem CORS:** nenhum navegador chama esta API direto, então ela não libera outras origens. O `/docs` funciona
+  normalmente (é servido na mesma origem).
+- **Logs:** erros do Groq e do backend saem com data, nível e, nos erros do Groq, o traceback (`docker logs`).
+  O texto das mensagens dos hóspedes nunca vai para o log.
 - **`BACKEND_URL`** inclui o prefixo: `http://localhost:8080/api/v1` (no Docker de produção: `http://api:8080/api/v1`).
 - **Deploy:** o `deploy/aws/docker-compose.yml` do backend sobe API + este chatbot + Caddy (HTTPS) numa EC2,
   com banco no RDS e fotos no S3. Os dois repositórios ficam lado a lado na EC2. Passo a passo em
