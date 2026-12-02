@@ -1,21 +1,29 @@
 """Lógica do chatbot do Huga Buga Hotel: agente LangChain + Groq com tools e RAG."""
 
+import logging
 import os
 from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
-from groq import Groq
+from groq import BadRequestError, Groq
 from langchain.agents import create_agent
+from langchain.agents.middleware import wrap_model_call
 from langchain_groq import ChatGroq
 
 import ferramentas
 
 load_dotenv()
 
+log = logging.getLogger("bugao")
+
 MODELO = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 MODELO_TRANSCRICAO = os.getenv("GROQ_WHISPER_MODEL", "whisper-large-v3-turbo")
 MAX_MENSAGENS_HISTORICO = 20  # limita o histórico enviado ao modelo
+MAX_TENTATIVAS = 3  # por chamada ao modelo, quando ele gera uma saída inválida
+
+# Erros 400 do Groq causados pelo que o modelo gerou (não pelo nosso pedido): tentar de novo resolve
+ERROS_DE_GERACAO = {"output_parse_failed", "tool_use_failed"}
 
 DIAS_DA_SEMANA = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"]
 
@@ -36,8 +44,12 @@ Como responder:
 - Acomodações (cavernas), disponibilidade, preços, atividades, restaurante e
   reservas: use as ferramentas do sistema. Esses dados são os oficiais e têm
   prioridade sobre a base de conhecimento.
-- Valor total de estadia: use cotar_estadia. Se faltar dado (datas, número de
-  adultos, idades das crianças), pergunte ao hóspede antes.
+- Valor total de estadia: use buscar_cavernas com as datas e a tribo. O
+  totalEstadiaCentavos já é o valor final: responda com ele, sem confirmar em
+  cotar_estadia. Se faltar dado (datas, número de adultos, idades das
+  crianças), pergunte ao hóspede antes.
+- Preço de cada noite: use cotar_estadia. Feriados custam mais, então nunca
+  divida o total pelo número de noites.
 - Converta datas citadas pelo hóspede ("sexta que vem", "next weekend") para
   AAAA-MM-DD a partir da data de hoje.
 - Se uma ferramenta devolver ERRO ou nada relevante, diga que não tem essa
@@ -52,8 +64,38 @@ Como responder:
   estiver incompreensível, peça para ele repetir.
 """
 
-llm = ChatGroq(model=MODELO, temperature=0.5, max_retries=2)
-agente = create_agent(model=llm, tools=ferramentas.TODAS)
+
+def _erro_de_geracao(erro: BadRequestError) -> bool:
+    corpo = erro.body if isinstance(erro.body, dict) else {}
+    detalhe = corpo.get("error")
+    return isinstance(detalhe, dict) and detalhe.get("code") in ERROS_DE_GERACAO
+
+
+@wrap_model_call
+def repetir_saida_invalida(request, handler):
+    """Repete a chamada ao modelo quando ele não responde nem chama uma ferramenta.
+
+    O gpt-oss às vezes "pensa" em chamar a próxima ferramenta e termina sem chamar: o Groq devolve
+    erro 400 ou uma mensagem vazia. Só esta chamada é repetida; as ferramentas já executadas não.
+    """
+    for tentativa in range(1, MAX_TENTATIVAS + 1):
+        try:
+            resposta = handler(request)
+        except BadRequestError as erro:
+            if not _erro_de_geracao(erro) or tentativa == MAX_TENTATIVAS:
+                raise
+        else:
+            mensagem = resposta.result[-1]
+            if mensagem.tool_calls or mensagem.text.strip():
+                return resposta
+        log.warning("O modelo gerou uma saída inválida (tentativa %d de %d)", tentativa, MAX_TENTATIVAS)
+    raise RuntimeError("O modelo só devolveu respostas vazias.")
+
+
+# Menos raciocínio = menos saídas inválidas e menos tokens. Só os modelos gpt-oss aceitam "low" aqui.
+raciocinio = {"reasoning_effort": "low"} if "gpt-oss" in MODELO else {}
+llm = ChatGroq(model=MODELO, temperature=0.5, max_retries=2, **raciocinio)
+agente = create_agent(model=llm, tools=ferramentas.TODAS, middleware=[repetir_saida_invalida])
 
 cliente_groq = Groq()  # usado na transcrição de áudio (lê GROQ_API_KEY)
 
