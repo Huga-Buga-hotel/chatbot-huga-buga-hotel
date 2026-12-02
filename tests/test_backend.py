@@ -42,11 +42,29 @@ def test_buscar_cavernas_monta_parametros(backend_falso):
     assert "categoria" not in parametros  # parâmetros vazios não são enviados
 
 
-def test_cotar_estadia_usa_id_na_rota(backend_falso):
+UUID_CAVERNA = "3f1c2b9e-8a4d-4f8e-9c1a-2b7d5e6f0a11"
+
+
+def test_cotar_estadia_usa_uuid_na_rota(backend_falso):
     ferramentas.cotar_estadia.invoke(
-        {"caverna_id": 7, "check_in": "2026-12-20", "check_out": "2026-12-22", "adultos": 2}
+        {"caverna_id": UUID_CAVERNA, "check_in": "2026-12-20", "check_out": "2026-12-22", "adultos": 2}
     )
-    assert backend_falso[0].url.path == "/cavernas/7/cotacao"
+    assert backend_falso[0].url.path == f"/cavernas/{UUID_CAVERNA}/cotacao"
+
+
+def test_avaliacoes_e_horarios_aceitam_uuid(backend_falso):
+    ferramentas.avaliacoes_caverna.invoke({"caverna_id": UUID_CAVERNA})
+    ferramentas.horarios_atividade.invoke({"atividade_id": UUID_CAVERNA, "de": "2026-12-20"})
+    assert backend_falso[0].url.path == f"/cavernas/{UUID_CAVERNA}/relatos"
+    assert backend_falso[1].url.path == f"/atividades/{UUID_CAVERNA}/sessoes"
+
+
+def test_buscar_cavernas_manda_preco_em_centavos_e_categoria_do_enum(backend_falso):
+    ferramentas.buscar_cavernas.invoke({"categoria": "casal", "preco_min": 300.0, "preco_max": 450.5})
+    parametros = backend_falso[0].url.params
+    assert parametros["categoria"] == "CASAL"
+    assert parametros["precoMin"] == "30000"
+    assert parametros["precoMax"] == "45050"
 
 
 def test_consultar_reserva(backend_falso):

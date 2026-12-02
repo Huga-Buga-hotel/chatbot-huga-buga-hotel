@@ -2,13 +2,18 @@
 
 Todas são de CONSULTA. Ações que mudam dados (reservar, pagar, cancelar,
 alterar datas, agendar) ficam no app/site, onde o hóspede está logado.
-Datas sempre no formato AAAA-MM-DD.
+Datas sempre no formato AAAA-MM-DD. Os ids do backend são UUID (texto), nunca números.
 """
 
 from langchain_core.tools import tool
 
 import rag
 from backend import consultar
+
+
+def _centavos(reais: float | None) -> int | None:
+    """O backend recebe dinheiro em centavos inteiros (R$ 520,00 -> 52000)."""
+    return None if reais is None else round(reais * 100)
 
 
 @tool
@@ -37,9 +42,12 @@ def buscar_cavernas(
     ordem: str | None = None,
 ) -> str:
     """Busca as cavernas (acomodações/quartos) do hotel, com disponibilidade e
-    preço quando check_in e check_out são informados. `ordem` pode ser
-    "nota", "menor_preco" ou "maior_preco". Para filtrar por comodidades, use
-    os nomes de listar_comodidades."""
+    preço quando check_in e check_out são informados. `categoria` pode ser
+    FAMILIA, CASAL, AMIGOS ou GRUPO. `preco_min` e `preco_max` são a diária em
+    reais (ex.: 400.0). `ordem` pode ser "nota", "menor_preco" ou "maior_preco".
+    Para filtrar por comodidades, use os ids de listar_comodidades. Cada
+    caverna devolvida tem um `id` (UUID) para cotar_estadia e avaliacoes_caverna.
+    Valores na resposta estão em centavos (52000 = R$ 520,00)."""
     return consultar(
         "/cavernas",
         {
@@ -47,9 +55,9 @@ def buscar_cavernas(
             "checkOut": check_out,
             "adultos": adultos,
             "idadesCriancas": idades_criancas,
-            "categoria": categoria,
-            "precoMin": preco_min,
-            "precoMax": preco_max,
+            "categoria": categoria.upper() if categoria else None,
+            "precoMin": _centavos(preco_min),
+            "precoMax": _centavos(preco_max),
             "comodidades": comodidades,
             "acessivel": acessivel,
             "ordem": ordem,
@@ -68,14 +76,15 @@ def detalhar_caverna(slug: str) -> str:
 
 @tool
 def cotar_estadia(
-    caverna_id: int,
+    caverna_id: str,
     check_in: str,
     check_out: str,
     adultos: int,
     idades_criancas: list[int] | None = None,
 ) -> str:
-    """Calcula o valor exato de uma estadia numa caverna (use o id retornado
-    em buscar_cavernas). Use sempre esta tool para falar de valor total."""
+    """Calcula o valor exato de uma estadia numa caverna. `caverna_id` é o `id`
+    (UUID) retornado em buscar_cavernas. Use sempre esta tool para falar de
+    valor total. Valores na resposta estão em centavos (52000 = R$ 520,00)."""
     return consultar(
         f"/cavernas/{caverna_id}/cotacao",
         {
@@ -88,9 +97,10 @@ def cotar_estadia(
 
 
 @tool
-def avaliacoes_caverna(caverna_id: int) -> str:
-    """Avaliações (relatos) de hóspedes sobre uma caverna."""
-    return consultar(f"/cavernas/{caverna_id}/relatos", {"page": 0, "size": 5})
+def avaliacoes_caverna(caverna_id: str) -> str:
+    """Avaliações (relatos) de hóspedes sobre uma caverna. `caverna_id` é o `id`
+    (UUID) retornado em buscar_cavernas."""
+    return consultar(f"/cavernas/{caverna_id}/relatos", {"page": 0})
 
 
 @tool
@@ -107,13 +117,16 @@ def listar_extras() -> str:
 
 @tool
 def listar_atividades(categoria: str | None = None) -> str:
-    """Catálogo de atividades do hotel (trilhas, recreação etc.), com filtro opcional de categoria."""
-    return consultar("/atividades", {"categoria": categoria})
+    """Catálogo de atividades do hotel (trilhas, recreação etc.). `categoria`
+    (opcional) pode ser CRIANCAS, FAMILIA, AVENTURA, NOITE ou ADULTOS. Cada
+    atividade tem um `id` (UUID) para horarios_atividade."""
+    return consultar("/atividades", {"categoria": categoria.upper() if categoria else None})
 
 
 @tool
-def horarios_atividade(atividade_id: int, de: str | None = None, ate: str | None = None) -> str:
-    """Sessões (horários) e vagas de uma atividade entre as datas `de` e `ate`."""
+def horarios_atividade(atividade_id: str, de: str | None = None, ate: str | None = None) -> str:
+    """Sessões (horários) e vagas de uma atividade entre as datas `de` e `ate`.
+    `atividade_id` é o `id` (UUID) retornado em listar_atividades."""
     return consultar(f"/atividades/{atividade_id}/sessoes", {"de": de, "ate": ate})
 
 
@@ -125,8 +138,9 @@ def info_restaurante() -> str:
 
 @tool
 def cardapio_restaurante(categoria: str | None = None) -> str:
-    """Cardápio do restaurante O Banquete, com filtro opcional de categoria."""
-    return consultar("/restaurante/cardapio", {"categoria": categoria})
+    """Cardápio do restaurante O Banquete. `categoria` (opcional) pode ser
+    NA_FOGUEIRA, ENTRADAS, MENU_KIDS, DA_HORTA, SOBREMESAS ou POCOES."""
+    return consultar("/restaurante/cardapio", {"categoria": categoria.upper() if categoria else None})
 
 
 @tool
