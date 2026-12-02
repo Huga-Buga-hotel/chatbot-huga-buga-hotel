@@ -42,7 +42,8 @@ def buscar_cavernas(
     ordem: str | None = None,
 ) -> str:
     """Busca as cavernas (acomodações/quartos) do hotel, com disponibilidade e
-    preço quando check_in e check_out são informados. `categoria` pode ser
+    preço quando check_in e check_out são informados: nesse caso,
+    `totalEstadiaCentavos` já é o valor final da estadia. `categoria` pode ser
     FAMILIA, CASAL, AMIGOS ou GRUPO. `preco_min` e `preco_max` são a diária em
     reais (ex.: 400.0). `ordem` pode ser "nota", "menor_preco" ou "maior_preco".
     Para filtrar por comodidades, use os ids de listar_comodidades. Cada
@@ -83,8 +84,8 @@ def cotar_estadia(
     idades_criancas: list[int] | None = None,
 ) -> str:
     """Calcula o valor exato de uma estadia numa caverna. `caverna_id` é o `id`
-    (UUID) retornado em buscar_cavernas. Use sempre esta tool para falar de
-    valor total. Valores na resposta estão em centavos (52000 = R$ 520,00)."""
+    (UUID) retornado em buscar_cavernas. Use para detalhar o valor noite a noite
+    ou quando ainda não tiver o total dessas datas. Valores na resposta estão em centavos (52000 = R$ 520,00)."""
     return consultar(
         f"/cavernas/{caverna_id}/cotacao",
         {
