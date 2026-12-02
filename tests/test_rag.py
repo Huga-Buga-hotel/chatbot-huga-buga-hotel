@@ -16,6 +16,6 @@ def test_tool_sem_resultado_relevante(monkeypatch):
 
 
 def test_tool_junta_trechos(monkeypatch):
-    monkeypatch.setattr(rag, "buscar", lambda pergunta: ["## Horários\n- Check-in: 13h", "## Políticas\n- Silêncio"])
+    monkeypatch.setattr(rag, "buscar", lambda pergunta: ["## Horários\n- Check-in: 14h", "## Políticas\n- Silêncio"])
     resposta = ferramentas.buscar_informacoes_hotel.invoke({"pergunta": "check-in"})
-    assert "Check-in: 13h" in resposta and "Silêncio" in resposta
+    assert "Check-in: 14h" in resposta and "Silêncio" in resposta

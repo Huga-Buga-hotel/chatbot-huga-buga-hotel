@@ -28,7 +28,10 @@ pergunta ─▶ agente (LangChain + Groq) ─┬─▶ buscar_informacoes_hotel 
 indexado em memória quando a API sobe, usando o modelo multilíngue
 `paraphrase-multilingual-MiniLM-L12-v2` (pergunta em inglês/espanhol encontra o texto em
 português). Só entram no contexto trechos com score ≥ `RAG_SCORE_MINIMO` (0,35). Se nada passar,
-a tool responde "nenhuma informação" e o bot indica a recepção (fallback). Teste a busca com:
+a tool responde "nenhuma informação" e o bot indica a recepção (fallback).
+O `hotel_info.md` precisa ficar alinhado às regras do backend (`application.yml` e
+`V2__dados_iniciais.sql`) e aos textos do site; preços, disponibilidade, horários de atividades e
+cardápio não ficam nele, porque o bot consulta o sistema pelas tools. Teste a busca com:
 `python rag.py "Do you accept pets?"`.
 
 **Tools do sistema** (todas só de consulta):
