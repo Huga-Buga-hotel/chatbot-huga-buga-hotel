@@ -105,3 +105,23 @@ def test_audio_sem_fala_vira_422(cliente, monkeypatch):
     groq_falso.audio.transcriptions.create.return_value = SimpleNamespace(text=" . ")
     monkeypatch.setattr(chatbot, "cliente_groq", groq_falso)
     assert cliente.post("/chat/audio", files={"audio": ("msg.m4a", b"audio")}).status_code == 422
+
+
+def test_sem_cors_porque_so_o_backend_chama(cliente):
+    # Nenhum navegador fala direto com o chatbot: o preflight de outra origem não é liberado
+    resposta = cliente.options(
+        "/chat", headers={"Origin": "https://site-qualquer.example", "Access-Control-Request-Method": "POST"}
+    )
+    assert "access-control-allow-origin" not in resposta.headers
+    assert "access-control-allow-origin" not in cliente.get("/health", headers={"Origin": "https://x.example"}).headers
+
+
+def test_erro_no_modelo_vai_para_o_log(cliente, monkeypatch, caplog):
+    agente = MagicMock()
+    agente.invoke.side_effect = RuntimeError("groq fora do ar")
+    monkeypatch.setattr(chatbot, "agente", agente)
+    with caplog.at_level("ERROR", logger="bugao"):
+        assert cliente.post("/chat", json={"mensagem": "oi", "id_sessao": "s9"}).status_code == 502
+    registro = next(r for r in caplog.records if r.name == "bugao")
+    assert "sessão s9" in registro.getMessage()
+    assert registro.exc_info is not None  # com o traceback, para achar a causa
