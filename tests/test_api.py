@@ -32,17 +32,17 @@ def usar_modelo_falso(monkeypatch, *mensagens):
 
 
 def test_agente_chama_tool_e_responde(cliente, monkeypatch):
-    monkeypatch.setattr(rag, "buscar", lambda pergunta: ["## Horários\n- Check-in: a partir das 13h"])
+    monkeypatch.setattr(rag, "buscar", lambda pergunta: ["## Horários\n- Check-in: a partir das 14h"])
     usar_modelo_falso(
         monkeypatch,
         AIMessage(
             content="", tool_calls=[{"name": "buscar_informacoes_hotel", "args": {"pergunta": "check-in"}, "id": "1"}]
         ),
-        AIMessage(content="Check-in starts at 1 PM!"),
+        AIMessage(content="Check-in starts at 2 PM!"),
     )
     resposta = cliente.post("/chat", json={"mensagem": "What time is check-in?", "id_sessao": "s1"})
     assert resposta.status_code == 200
-    assert resposta.json() == {"resposta": "Check-in starts at 1 PM!"}
+    assert resposta.json() == {"resposta": "Check-in starts at 2 PM!"}
     # o histórico guarda só a pergunta e a resposta final
     assert [m["role"] for m in chatbot.conversas["s1"]] == ["user", "assistant"]
 
